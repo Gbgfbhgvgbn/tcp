@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>שליטה מרחוק Pro</title>
+  <style>
+    :root { --bg:#090d16; --card:#111827; --border:#1f2937; --pink:#ff2d95; --text:#f8fafc; --muted:#94a3b8; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,Segoe UI,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:14px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:22px; width:100%; max-width:420px; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+    h1 { margin:0 0 8px; font-size:22px; text-align:center; }
+    p.sub { margin:0 0 16px; color:var(--muted); font-size:13px; text-align:center; line-height:1.5; }
+    label { display:block; font-size:13px; color:#cbd5e1; margin:10px 0 6px; }
+    input, textarea { width:100%; padding:11px 13px; border-radius:11px; border:1px solid #334155; background:#0b1220; color:var(--text); font-size:14px; outline:none; }
+    input:focus, textarea:focus { border-color:var(--pink); }
+    button { border:0; border-radius:11px; background:var(--pink); color:#fff; font-size:15px; font-weight:700; cursor:pointer; padding:12px 14px; transition:.15s; }
+    button:hover { filter:brightness(1.1); }
+    button.full { width:100%; margin-top:12px; }
+    button.sec { background:#1e293b; font-size:13px; padding:10px 8px; font-weight:600; }
+    button.stop { background:#dc2626; }
+    .err { color:#fb7185; font-size:13px; margin-top:10px; min-height:18px; text-align:center; }
+    .hidden { display:none !important; }
+
+    /* Desktop-first full-height stage: always shows ENTIRE phone screen including bottom nav bar */
+    #workspace { width:100%; max-width:1100px; height:calc(100vh - 28px); display:grid; grid-template-columns:1fr 300px; gap:16px; align-items:center; }
+    #phoneBox { position:relative; height:100%; display:flex; align-items:center; justify-content:center; background:#05080f; border-radius:18px; border:1px solid var(--border); overflow:hidden; padding:10px; }
+    #screenWrap { position:relative; height:100%; display:flex; align-items:center; justify-content:center; }
+    #screenImg { max-height:calc(100vh - 56px); max-width:100%; width:auto; height:auto; object-fit:contain; border-radius:14px; border:3px solid var(--pink); background:#000; touch-action:none; user-select:none; -webkit-user-drag:none; cursor:crosshair; }
+    .ripple { position:absolute; width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:50%; border:3px solid var(--pink); background:rgba(255,45,149,.28); pointer-events:none; animation:rip .45s ease-out forwards; }
+    @keyframes rip { from { transform:scale(.4); opacity:1; } to { transform:scale(2.1); opacity:0; } }
+
+    #sidePanel { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px; height:100%; display:flex; flex-direction:column; gap:12px; overflow:auto; }
+    .badge { font-size:12px; color:#f472b6; font-weight:700; text-align:center; background:rgba(255,45,149,.12); padding:8px 10px; border-radius:10px; }
+    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .grid2 { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+    .hint { font-size:12px; color:var(--muted); line-height:1.5; }
+    .logBox { font-size:12px; color:#93c5fd; background:#0b1220; border:1px solid #1e293b; border-radius:10px; padding:8px 10px; min-height:38px; word-break:break-word; }
+
+    @media (max-width: 820px) {
+      #workspace { grid-template-columns:1fr; height:auto; }
+      #screenImg { max-height:72vh; }
+      #sidePanel { height:auto; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loginCard" class="card">
+    <h1>שליטה מרחוק Pro</h1>
+    <p class="sub">מתאים למחשב ולטלפון • הצגת מסך מלאה כולל מקשי הניווט למטה • אימות מאובטח מול השרת</p>
+    <label for="apiUrl">כתובת HTTPS מ-Termux (או כתובת Wi-Fi מקומית)</label>
+    <input id="apiUrl" type="url" dir="ltr" placeholder="https://xxxx.trycloudflare.com" />
+    <label for="pwd">סיסמה</label>
+    <input id="pwd" type="password" dir="ltr" placeholder="הזן סיסמה" autocomplete="off" />
+    <button id="loginBtn" class="full">כניסה מאובטחת</button>
+    <div id="loginErr" class="err"></div>
+  </div>
+
+  <div id="panelCard" class="card hidden">
+    <h1>מחובר ומוכן</h1>
+    <p class="sub">לחיצה על "שליטה" תציג את המסך המלא של הטלפון ותדליק שוליים ורודים. אפשר להשתמש בטלפון כרגיל גם בזמן השליטה.</p>
+    <button id="startControlBtn" class="full">שליטה</button>
+    <div id="panelErr" class="err"></div>
+  </div>
+
+  <div id="workspace" class="hidden">
+    <div id="phoneBox">
+      <div id="screenWrap">
+        <img id="screenImg" alt="מסך הטלפון המלא" draggable="false" />
+      </div>
+    </div>
+
+    <div id="sidePanel">
+      <div id="statusBadge" class="badge">שליטה פעילה</div>
+      <div class="grid3">
+        <button class="sec" data-key="4">↩ חזור</button>
+        <button class="sec" data-key="3">⌂ בית</button>
+        <button class="sec" data-key="187">☰ אחרונים</button>
+      </div>
+      <div class="grid2">
+        <button class="sec" data-key="83">🔔 התראות</button>
+        <button class="sec" data-key="224">💡 הדלק מסך</button>
+        <button class="sec" data-key="24">🔊 הגבר קול</button>
+        <button class="sec" data-key="25">🔉 הנמך קול</button>
+      </div>
+
+      <div>
+        <label for="textInput" style="margin-top:4px;">שליחת טקסט למקלדת הטלפון (באנגלית/מספרים)</label>
+        <input id="textInput" dir="ltr" placeholder="הקלד משפט ולחץ Enter..." />
+        <div class="grid2" style="margin-top:8px;">
+          <button id="sendTextBtn" class="sec">שלח טקסט</button>
+          <button class="sec" data-key="66">Enter ↵</button>
+        </div>
+      </div>
+
+      <div id="actionLog" class="logBox">מוכן. לחיצה ימנית על המסך = חזור. גלגלת = גלילה.</div>
+      <div class="hint">
+        • לחיצה/גרירה עם העכבר = מגע והחלקה<br/>
+        • לחיצה ימנית = חזור (Back)<br/>
+        • גלגלת עכבר = גלילה למעלה/למטה<br/>
+        • נגיעה בטלפון = פעולה רגילה (לא יוצא משליטה)
+      </div>
+      <button id="stopControlBtn" class="stop full" style="margin-top:auto;">עצור שליטה</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      let apiBase = new URLSearchParams(location.search).get("api") || localStorage.getItem("tc_api") || "";
+      let sessionToken = null, streaming = false, dragStart = null, frameCount = 0, lastFpsT = Date.now();
+      const el = (id) => document.getElementById(id);
+      if (apiBase) el("apiUrl").value = apiBase;
+
+      const setLog = (msg, isErr = false) => {
+        el("actionLog").textContent = msg;
+        el("actionLog").style.color = isErr ? "#fb7185" : "#93c5fd";
+      };
+
+      async function apiFetch(path, opts = {}) {
+        const headers = Object.assign({}, opts.headers || {});
+        if (sessionToken) headers["Authorization"] = "Bearer " + sessionToken;
+        return fetch(apiBase.replace(/\/+$/, "") + path, Object.assign({}, opts, { headers }));
+      }
+
+      async function sendInput(payload) {
+        try {
+          const r = await apiFetch("/api/input", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) {
+            setLog(data.error || "שגיאה בשליחת פקודה", true);
+            if (r.status === 409) pauseToPanel("השליטה הופסקה (נגיעה בטלפון). לחץ שליטה להמשך.");
+            return;
+          }
+          setLog(`בוצע (${data.via || "ok"}): ${payload.type}`);
+        } catch {
+          setLog("אין תקשורת עם Termux", true);
+        }
+      }
+
+      function pauseToPanel(msg) {
+        streaming = false;
+        el("workspace").classList.add("hidden");
+        el("panelCard").classList.remove("hidden");
+        el("panelErr").textContent = msg || "";
+      }
+
+      el("loginBtn").addEventListener("click", async () => {
+        apiBase = el("apiUrl").value.trim().replace(/\/+$/, "");
+        const password = el("pwd").value;
+        el("loginErr").textContent = "";
+        if (!apiBase.startsWith("http://") && !apiBase.startsWith("https://")) {
+          el("loginErr").textContent = "הזן כתובת מלאה (https://... או http://...)"; return;
+        }
+        try {
+          const r = await fetch(apiBase + "/api/login", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }),
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok || !data.token) {
+            el("loginErr").textContent = data.error === "locked" ? "נחסמת זמנית בגלל ריבוי ניסיונות." : "סיסמה שגויה או שרת לא זמין.";
+            return;
+          }
+          localStorage.setItem("tc_api", apiBase);
+          sessionToken = data.token; el("pwd").value = "";
+          el("loginCard").classList.add("hidden");
+          el("panelCard").classList.remove("hidden");
+        } catch {
+          el("loginErr").textContent = "לא ניתן להתחבר לשרת. ודא שהרצת c on ב-Termux.";
+        }
+      });
+
+      el("startControlBtn").addEventListener("click", async () => {
+        const r = await apiFetch("/api/control/start", { method: "POST" });
+        if (!r.ok) { el("panelErr").textContent = "לא ניתן להתחיל שליטה."; return; }
+        el("panelCard").classList.add("hidden");
+        el("workspace").classList.remove("hidden");
+        streaming = true; frameCount = 0; lastFpsT = Date.now();
+        pollScreen();
+      });
+
+      el("stopControlBtn").addEventListener("click", async () => {
+        await apiFetch("/api/control/stop", { method: "POST" }).catch(() => {});
+        pauseToPanel("השליטה נעצרה.");
+      });
+
+      async function pollScreen() {
+        while (streaming && sessionToken) {
+          try {
+            const r = await apiFetch("/api/screen?t=" + Date.now());
+            if (r.status === 409) { pauseToPanel("נגעת בטלפון — השליטה הופסקה. לחץ שליטה להמשך."); return; }
+            if (r.status === 401) { location.reload(); return; }
+            if (r.ok) {
+              const blob = await r.blob();
+              const prev = el("screenImg").dataset.objUrl;
+              const url = URL.createObjectURL(blob);
+              el("screenImg").src = url; el("screenImg").dataset.objUrl = url;
+              if (prev) URL.revokeObjectURL(prev);
+              frameCount++;
+              const now = Date.now();
+              if (now - lastFpsT >= 1500) {
+                const fps = (frameCount / ((now - lastFpsT) / 1000)).toFixed(1);
+                el("statusBadge").textContent = `שליטה פעילה • ${fps} FPS`;
+                frameCount = 0; lastFpsT = now;
+              }
+            } else {
+              const errData = await r.json().catch(() => ({}));
+              setLog(errData.error || "שגיאה בקבלת תמונה", true);
+            }
+          } catch {
+            setLog("בעיית תקשורת בשידור המסך", true);
+          }
+          await new Promise((res) => setTimeout(res, 110));
+        }
+      }
+
+      const img = el("screenImg");
+      const wrap = el("screenWrap");
+      const showRipple = (clientX, clientY) => {
+        const wr = wrap.getBoundingClientRect();
+        const dot = document.createElement("div");
+        dot.className = "ripple";
+        dot.style.left = (clientX - wr.left) + "px";
+        dot.style.top = (clientY - wr.top) + "px";
+        wrap.appendChild(dot);
+        setTimeout(() => dot.remove(), 460);
+      };
+      const relPos = (ev) => {
+        const rect = img.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)),
+          y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height)),
+        };
+      };
+
+      img.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        if (streaming) sendInput({ type: "key", keycode: 4 });
+      });
+
+      img.addEventListener("pointerdown", (ev) => {
+        if (!streaming || ev.button === 2) return;
+        dragStart = { ...relPos(ev), t: Date.now() };
+        showRipple(ev.clientX, ev.clientY);
+      });
+
+      img.addEventListener("pointerup", (ev) => {
+        if (!streaming || !dragStart || ev.button === 2) return;
+        const end = relPos(ev);
+        const dist = Math.hypot(end.x - dragStart.x, end.y - dragStart.y);
+        const payload = dist < 0.025
+          ? { type: "tap", x: end.x, y: end.y }
+          : { type: "swipe", x1: dragStart.x, y1: dragStart.y, x2: end.x, y2: end.y, duration: Math.min(1200, Math.max(120, Date.now() - dragStart.t)) };
+        dragStart = null;
+        sendInput(payload);
+      });
+
+      img.addEventListener("wheel", (ev) => {
+        if (!streaming) return;
+        ev.preventDefault();
+        const dy = ev.deltaY > 0 ? -0.32 : 0.32;
+        sendInput({ type: "swipe", x1: 0.5, y1: 0.5, x2: 0.5, y2: 0.5 + dy, duration: 220 });
+      }, { passive: false });
+
+      document.querySelectorAll("[data-key]").forEach((btn) =>
+        btn.addEventListener("click", () => { if (streaming) sendInput({ type: "key", keycode: Number(btn.dataset.key) }); })
+      );
+
+      const sendTextBox = () => {
+        const val = el("textInput").value;
+        if (val && streaming) {
+          sendInput({ type: "text", text: val });
+          el("textInput").value = "";
+        }
+      };
+      el("sendTextBtn").addEventListener("click", sendTextBox);
+      el("textInput").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); sendTextBox(); }
+      });
+
+      window.addEventListener("keydown", (ev) => {
+        if (!streaming) return;
+        if (document.activeElement === el("textInput") || document.activeElement === el("apiUrl") || document.activeElement === el("pwd")) return;
+        const map = { Enter: 66, Backspace: 67, Escape: 4, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Tab: 61, " ": 62 };
+        if (map[ev.key]) { ev.preventDefault(); sendInput({ type: "key", keycode: map[ev.key] }); }
+        else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) { ev.preventDefault(); sendInput({ type: "text", text: ev.key }); }
+      });
+    })();
+  </script>
+</body>
+</html>
